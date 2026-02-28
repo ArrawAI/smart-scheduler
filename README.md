@@ -2,9 +2,43 @@
 
 > A workload-aware Kubernetes batch scheduler built on top of [Volcano](https://volcano.sh), using **Weighted Shortest Job First (WSJF)** with adaptive runtime estimation to maximise cluster throughput.
 
+[![Release](https://img.shields.io/badge/release-v0.1.0--alpha.1-orange)](https://github.com/ArrawAI/smart-scheduler/releases/tag/v0.1.0-alpha.1)
 [![Go](https://img.shields.io/badge/Go-1.25-blue)](https://go.dev)
 [![Base](https://img.shields.io/badge/Volcano-v1.14.0--alpha.1-green)](https://volcano.sh)
+[![Platform](https://img.shields.io/badge/platform-linux%2Farm64-lightgrey)](#)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE)
+
+---
+
+## Latest Release
+
+**[v0.1.0-alpha.1](https://github.com/ArrawAI/smart-scheduler/releases/tag/v0.1.0-alpha.1)** — linux/arm64 · Volcano engine v1.14.0-alpha.1 · Go 1.25.0
+
+| Binary | Download | Description |
+|---|---|---|
+| `smart-scheduler` | [⬇ download](https://github.com/ArrawAI/smart-scheduler/releases/download/v0.1.0-alpha.1/smart-scheduler) | WSJF scheduler — your entry point |
+| `vc-controller-manager` | [⬇ download](https://github.com/ArrawAI/smart-scheduler/releases/download/v0.1.0-alpha.1/vc-controller-manager) | CRD controllers |
+| `vc-webhook-manager` | [⬇ download](https://github.com/ArrawAI/smart-scheduler/releases/download/v0.1.0-alpha.1/vc-webhook-manager) | Admission webhooks |
+| `vc-agent` | [⬇ download](https://github.com/ArrawAI/smart-scheduler/releases/download/v0.1.0-alpha.1/vc-agent) | Node agent |
+| `vcctl` | [⬇ download](https://github.com/ArrawAI/smart-scheduler/releases/download/v0.1.0-alpha.1/vcctl) | CLI tool |
+| All 14 binaries + build info | [→ Release page](https://github.com/ArrawAI/smart-scheduler/releases/tag/v0.1.0-alpha.1) | |
+
+### One-line install
+
+```bash
+BASE=https://github.com/ArrawAI/smart-scheduler/releases/download/v0.1.0-alpha.1
+curl -fsSL $BASE/smart-scheduler -o /usr/local/bin/smart-scheduler && chmod +x /usr/local/bin/smart-scheduler
+```
+
+### Install full stack (scheduler + engine + CLI)
+
+```bash
+BASE=https://github.com/ArrawAI/smart-scheduler/releases/download/v0.1.0-alpha.1
+for bin in smart-scheduler vc-controller-manager vc-webhook-manager vc-agent vcctl vcancel vresume vsuspend vjobs vqueues vsub; do
+  curl -fsSL $BASE/$bin -o /usr/local/bin/$bin && chmod +x /usr/local/bin/$bin
+  echo "✓ $bin"
+done
+```
 
 ---
 
@@ -637,48 +671,48 @@ metadata:
 
 ## Deploying on Kubernetes
 
-### 1. Build and push the image
+### Prerequisites
+
+- A running Kubernetes cluster (v1.21+)
+- Volcano CRDs installed:
+  ```bash
+  kubectl apply -f https://raw.githubusercontent.com/volcano-sh/volcano/master/installer/volcano-development.yaml
+  ```
+
+### 1. Download the binaries
 
 ```bash
-docker build -t your-registry/smart-scheduler:v0.1.0-alpha.1 \
-  -f installer/Dockerfile .
-docker push your-registry/smart-scheduler:v0.1.0-alpha.1
+BASE=https://github.com/ArrawAI/smart-scheduler/releases/download/v0.1.0-alpha.1
+for bin in smart-scheduler vc-controller-manager vc-webhook-manager vc-agent vcctl; do
+  curl -fsSL $BASE/$bin -o /usr/local/bin/$bin && chmod +x /usr/local/bin/$bin
+done
 ```
 
-### 2. Mount the policy file
-
-```yaml
-# In your scheduler Deployment
-volumeMounts:
-  - name: policy
-    mountPath: /etc/smart-scheduler/policies
-volumes:
-  - name: policy
-    configMap:
-      name: smart-scheduler-policies
-```
+### 2. Apply the Kubernetes manifests
 
 ```bash
-kubectl create configmap smart-scheduler-policies \
-  --from-file=default.yaml=config/policies/default.yaml \
-  -n volcano-system
+RAW=https://raw.githubusercontent.com/ArrawAI/smart-scheduler/master/installer/kubernetes
+
+kubectl apply -f $RAW/namespace.yaml
+kubectl apply -f $RAW/rbac.yaml
+kubectl apply -f $RAW/scheduler-configmap.yaml
+kubectl apply -f $RAW/deployment.yaml
 ```
 
-### 3. Update the scheduler ConfigMap
-
-Apply `example/scheduler-config.yaml` (included in this repo):
+### 3. Verify
 
 ```bash
-kubectl apply -f example/scheduler-config.yaml
+kubectl get pods -n smart-scheduler-system
+kubectl logs -n smart-scheduler-system deploy/smart-scheduler | grep "smart-scheduler"
 ```
 
 ### 4. Submit jobs
 
 ```bash
-kubectl apply -f example/example-jobs.yaml
+kubectl apply -f https://raw.githubusercontent.com/ArrawAI/smart-scheduler/master/example/example-jobs.yaml
 ```
 
-Watch the ordering in action:
+Watch the WSJF ordering in action:
 
 ```bash
 kubectl get pods -n default -w
@@ -691,23 +725,33 @@ vcctl jobs list
 
 ### Prerequisites
 
-- Go 1.25 (`/home/eli/go-dist/go/bin/go` on ARM64 WSL, or standard `go` elsewhere)
-- Volcano source at `../Orchestartion-VC/volcano` (or update `go.mod` replace directives)
+- Go 1.25+
+- Volcano source cloned alongside this repo:
+  ```bash
+  git clone https://github.com/volcano-sh/volcano.git ../Orchestartion-VC/volcano
+  ```
+  *(or update the `replace` directives in `go.mod` to point to your local clone)*
 
-### Build
+### Build smart-scheduler only
 
 ```bash
 git clone https://github.com/ArrawAI/smart-scheduler.git
 cd smart-scheduler
-
 go mod tidy
 CGO_ENABLED=0 go build -o _output/bin/smart-scheduler ./cmd/smart-scheduler
 ```
 
-Or via Make (sets version ldflags):
+Or via Make:
 
 ```bash
 make build
+```
+
+### Build everything (smart-scheduler + full Volcano engine)
+
+```bash
+bash hack/build.sh
+# All binaries land in _output/bin/
 ```
 
 ### Run tests
