@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: volcano-scheduler-configmap
+  namespace: volcano-system
+data:
+  volcano-scheduler.conf: |
+    actions: "enqueue, allocate, backfill, preempt"
+    tiers:
+    - plugins:
+      # Standard gang scheduling and conformance checks must run first
+      - name: priority
+      - name: gang
+      - name: conformance
+
+      # smart-scheduler: workload-aware WSJF ordering.
+      # policy-file: path to the policy YAML mounted into the pod.
+      - name: smart-scheduler
+        arguments:
+          policy-file: /etc/smart-scheduler/policies/default.yaml
+
+    - plugins:
+      # Resource quota and bin-packing as secondary tier
+      - name: overcommit
+      - name: drf
+      - name: binpack
+      - name: proportion

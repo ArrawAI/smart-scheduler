@@ -1,0 +1,87 @@
+policies:
+
+  # maximize-throughput: WSJF with heavier bias toward short jobs under load.
+  # This is the recommended default — it maximises cluster throughput by
+  # keeping the job queue moving during peak hours.
+  - name: maximize-throughput
+    description: "Prioritise shorter jobs when cluster is under pressure."
+    enabled: true
+    rules:
+
+      # Heavy load (>75% CPU): aggressively prefer short jobs
+      - name: heavy-load-sjf
+        condition:
+          type: cluster_utilization
+          operator: gt
+          threshold: 0.75
+        action: prefer_shortest_job
+        weight: 2.0
+
+      # Medium load (>50% CPU): moderate SJF preference
+      - name: medium-load-sjf
+        condition:
+          type: cluster_utilization
+          operator: gt
+          threshold: 0.50
+        action: prefer_shortest_job
+        weight: 1.5
+
+      # Idle GPUs: prioritise GPU jobs to avoid wasted accelerator capacity
+      - name: idle-gpu-boost
+        condition:
+          type: gpu_utilization
+          operator: lt
+          threshold: 0.40
+        action: prefer_gpu_jobs
+        weight: 1.8
+
+      # Deep queue: many jobs waiting → SJF to maximise completions per hour
+      - name: deep-queue-sjf
+        condition:
+          type: queue_depth
+          operator: gt
+          threshold: 20
+        action: prefer_shortest_job
+        weight: 1.3
+
+      # Baseline: always apply mild SJF even at low utilisation
+      - name: baseline-sjf
+        condition:
+          type: always
+        action: prefer_shortest_job
+        weight: 1.1
+
+
+  # fair-share: pure priority ordering, no runtime bias.
+  # Activate this instead of maximize-throughput when jobs must not be
+  # reordered based on runtime (e.g., compliance or SLA requirements).
+  - name: fair-share
+    description: "Honour declared job priority with no runtime reordering."
+    enabled: false
+    rules:
+      - name: always-fair
+        condition:
+          type: always
+        action: fair_share
+        weight: 1.0
+
+
+  # long-job-fill: prefer long jobs when the cluster is mostly idle.
+  # Useful during off-peak hours to keep expensive hardware busy with
+  # large training runs or simulations.
+  - name: long-job-fill
+    description: "Fill idle capacity with long-running work during off-peak."
+    enabled: false
+    rules:
+      - name: idle-fill-long
+        condition:
+          type: cluster_utilization
+          operator: lt
+          threshold: 0.30
+        action: prefer_longest_job
+        weight: 1.5
+      - name: default-sjf
+        condition:
+          type: always
+        action: prefer_shortest_job
+        weight: 1.0

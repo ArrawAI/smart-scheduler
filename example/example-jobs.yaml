@@ -1,0 +1,113 @@
+---
+# Short GPU training job — will be boosted relative to long jobs when
+# cluster utilisation is high.
+apiVersion: batch.volcano.sh/v1alpha1
+kind: Job
+metadata:
+  name: quick-finetune
+  namespace: default
+  annotations:
+    # Tell the smart-scheduler what this workload is
+    smart-scheduler.examar.io/workload-type: "ml-training"
+    # Estimated runtime (drives WSJF ordering)
+    smart-scheduler.examar.io/estimated-runtime: "45m"
+    # Training hints for heuristic fallback
+    smart-scheduler.examar.io/epochs: "10"
+    smart-scheduler.examar.io/data-size-gb: "20"
+    # Boost this job's scheduling priority weight (default 1.0)
+    smart-scheduler.examar.io/priority-weight: "1.5"
+spec:
+  minAvailable: 1
+  schedulerName: smart-scheduler
+  queue: default
+  tasks:
+    - replicas: 1
+      name: trainer
+      template:
+        spec:
+          containers:
+            - name: train
+              image: pytorch/pytorch:2.1.0-cuda11.8-cudnn8-runtime
+              resources:
+                requests:
+                  cpu: "4"
+                  memory: "16Gi"
+                  nvidia.com/gpu: "1"
+                limits:
+                  nvidia.com/gpu: "1"
+          restartPolicy: Never
+
+---
+# Long distributed training — will have a lower WSJF score due to long runtime,
+# but anti-starvation aging ensures it eventually gets scheduled.
+apiVersion: batch.volcano.sh/v1alpha1
+kind: Job
+metadata:
+  name: large-llm-pretrain
+  namespace: default
+  annotations:
+    smart-scheduler.examar.io/workload-type: "ml-training"
+    smart-scheduler.examar.io/epochs: "100"
+    smart-scheduler.examar.io/data-size-gb: "500"
+    # High business priority weight partially offsets long runtime in WSJF
+    smart-scheduler.examar.io/priority-weight: "3.0"
+spec:
+  minAvailable: 8
+  schedulerName: smart-scheduler
+  queue: default
+  tasks:
+    - replicas: 8
+      name: trainer
+      template:
+        spec:
+          containers:
+            - name: train
+              image: nvcr.io/nvidia/pytorch:24.01-py3
+              resources:
+                requests:
+                  cpu: "16"
+                  memory: "128Gi"
+                  nvidia.com/gpu: "8"
+                limits:
+                  nvidia.com/gpu: "8"
+          restartPolicy: Never
+
+---
+# Spark batch job — auto-detected from image, no annotations required.
+apiVersion: batch.volcano.sh/v1alpha1
+kind: Job
+metadata:
+  name: etl-pipeline
+  namespace: default
+  annotations:
+    smart-scheduler.examar.io/executors: "10"
+    smart-scheduler.examar.io/data-size-gb: "100"
+spec:
+  minAvailable: 11
+  schedulerName: smart-scheduler
+  queue: default
+  tasks:
+    - replicas: 1
+      name: driver
+      template:
+        spec:
+          containers:
+            - name: spark-driver
+              image: apache/spark:3.5.0
+              resources:
+                requests:
+                  cpu: "2"
+                  memory: "8Gi"
+          restartPolicy: Never
+    - replicas: 10
+      name: executor
+      template:
+        spec:
+          containers:
+            - name: spark-executor
+              image: apache/spark:3.5.0
+              resources:
+                requests:
+                  cpu: "4"
+                  memory: "16Gi"
+          restartPolicy: Never
