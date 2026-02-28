@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smart-scheduler
+  namespace: smart-scheduler-system
+  labels:
+    app: smart-scheduler
+    app.kubernetes.io/name: smart-scheduler
+    app.kubernetes.io/version: v0.1.0-alpha.1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: smart-scheduler
+  template:
+    metadata:
+      labels:
+        app: smart-scheduler
+        app.kubernetes.io/name: smart-scheduler
+    spec:
+      serviceAccountName: smart-scheduler
+      priorityClassName: system-cluster-critical
+      containers:
+        - name: smart-scheduler
+          image: ghcr.io/arrawai/smart-scheduler:v0.1.0-alpha.1
+          imagePullPolicy: IfNotPresent
+          command: ["/smart-scheduler"]
+          args:
+            - --config=/etc/smart-scheduler/scheduler.conf
+            - --logtostderr
+            - --v=3
+          ports:
+            - containerPort: 8080
+              name: http
+            - containerPort: 8081
+              name: metrics
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: scheduler-config
+              mountPath: /etc/smart-scheduler
+            - name: policy-config
+              mountPath: /etc/smart-scheduler/policies
+      volumes:
+        - name: scheduler-config
+          configMap:
+            name: smart-scheduler-config
+        - name: policy-config
+          configMap:
+            name: smart-scheduler-policies
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smart-scheduler
+  namespace: smart-scheduler-system
+spec:
+  selector:
+    app: smart-scheduler
+  ports:
+    - name: http
+      port: 8080
+    - name: metrics
+      port: 8081

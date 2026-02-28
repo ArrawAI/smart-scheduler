@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: smart-scheduler-system
+  labels:
+    app.kubernetes.io/name: smart-scheduler
+    app.kubernetes.io/managed-by: smart-scheduler

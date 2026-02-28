@@ -1,0 +1,15 @@
+# Volcano CRDs required by smart-scheduler
+# Apply these before deploying smart-scheduler if Volcano is not already installed.
+#
+# Source: https://github.com/volcano-sh/volcano/tree/master/config/crd/volcano/bases
+#
+# Quick install (includes all CRDs + controllers):
+#   kubectl apply -f https://raw.githubusercontent.com/volcano-sh/volcano/master/installer/volcano-development.yaml
+#
+# Or install just the CRDs listed here individually from the volcano-sh/volcano repo.
+
+# Required CRD groups:
+#   batch.volcano.sh       → Job
+#   scheduling.volcano.sh  → Queue, PodGroup
+#   flow.volcano.sh        → JobFlow, JobTemplate
+#   nodeinfo.volcano.sh    → Numatopology
